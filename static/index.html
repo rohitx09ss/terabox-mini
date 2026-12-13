@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>TeraBox Player</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;padding:22px;background:#10131b;color:#fff;font-family:Arial,sans-serif}
+.wrap{max-width:560px;margin:auto}
+h1{font-size:25px;margin:8px 0}
+.sub,.muted{color:#aab2c0}
+input{width:100%;padding:16px;border-radius:12px;border:1px solid #354052;background:#1c2230;color:#fff;margin:18px 0 12px}
+button{border:0;border-radius:12px;padding:15px;background:#2787ed;color:#fff;font-weight:700;cursor:pointer}
+button:disabled{opacity:.55}
+#play{width:100%}
+.player{margin-top:20px;background:#1c2230;border-radius:16px;overflow:hidden}
+video{width:100%;display:block;background:#000;max-height:65vh}
+.actions{display:flex;gap:10px;padding:12px}
+.actions button{flex:1}
+.save{background:#159b67}
+#message{margin-top:16px;color:#ffd166;overflow-wrap:anywhere}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎬 TeraBox Player</h1>
+  <div class="sub">Stream and save public shared videos where supported.</div>
+  <input id="link" type="url" placeholder="Paste HTTPS TeraBox share link">
+  <button id="play" onclick="resolveVideo()">▶ Play video</button>
+  <div id="message"></div>
+  <div id="player" class="player hidden">
+    <video id="video" controls playsinline></video>
+    <div class="actions">
+      <button onclick="fullscreen()">⛶ Fullscreen</button>
+      <button class="save" onclick="saveVideo()">↓ Save video</button>
+    </div>
+  </div>
+  <p class="muted" id="timer">Session: 60:00</p>
+  <p class="muted">Save your video before the 60-minute session expires. Saving depends on browser and media-server support.</p>
+</div>
+<script>
+const tg = window.Telegram.WebApp;
+tg.ready(); tg.expand();
+let sessionId=null, mediaUrl=null, expiresAt=null, ticker=null;
+const msg=document.getElementById('message');
+const video=document.getElementById('video');
+function say(t){msg.textContent=t}
+async function api(path, body){
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,initData:tg.initData})});
+  const j=await r.json();
+  if(!r.ok) throw new Error(j.detail||'Request failed');
+  return j;
+}
+async function resolveVideo(){
+  const link=document.getElementById('link').value.trim();
+  const btn=document.getElementById('play');
+  if(!link){say('Paste a TeraBox link first.');return}
+  if(!tg.initData){say('Open this page from your Telegram bot.');return}
+  btn.disabled=true; say('Checking shared link…');
+  try{
+    const r=await api('/api/resolve',{link});
+    sessionId=r.session_id; expiresAt=Date.now()+r.expires_in*1000;
+    const s=await api('/api/stream',{session_id:sessionId});
+    mediaUrl=s.url; video.src=mediaUrl;
+    document.getElementById('player').classList.remove('hidden');
+    video.load(); say('Video link ready. Press play.');
+    startTimer();
+  }catch(e){say('❌ '+e.message)}
+  finally{btn.disabled=false}
+}
+function startTimer(){
+  clearInterval(ticker);
+  ticker=setInterval(()=>{
+    const left=Math.max(0,Math.floor((expiresAt-Date.now())/1000));
+    document.getElementById('timer').textContent='Session: '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+    if(left<=0){
+      clearInterval(ticker); video.pause(); video.removeAttribute('src'); video.load();
+      mediaUrl=null;sessionId=null;
+      document.getElementById('player').classList.add('hidden');
+      say('Session expired. Open a new session.');
+    }
+  },1000);
+}
+function fullscreen(){
+  if(video.requestFullscreen) video.requestFullscreen();
+  else if(video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+}
+async function saveVideo(){
+  if(!mediaUrl||Date.now()>=expiresAt){say('Session expired.');return}
+  try{
+    const r=await fetch(mediaUrl);
+    if(!r.ok) throw new Error('Media server did not allow saving');
+    const blob=await r.blob(), u=URL.createObjectURL(blob), a=document.createElement('a');
+    a.href=u;a.download='terabox-video.mp4';document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),60000);
+    say('Save requested. Check your Downloads folder.');
+  }catch(e){say('Save is not available from this video host. Try the player menu if offered.')}
+}
+</script>
+</body>
+</html>
