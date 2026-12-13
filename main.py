@@ -16,8 +16,8 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppI
 from telegram.ext import Application, CommandHandler
 
 # ---------------- CONFIG ----------------
-BOT_TOKEN = "PASTE_YOUR_BOT_TOKEN_HERE"
-WEBAPP_URL = "https://YOUR_PUBLIC_HTTPS_DOMAIN"
+BOT_TOKEN = "8734509433:AAGegJrcv_X3dZsVbll4GgdgLZuAjgGgtTQ"
+WEBAPP_URL = "https://terabox-mini.onrender.com"
 RESOLVER_URL = os.getenv("RESOLVER_URL", "")
 
 SESSION_SECONDS = 60 * 60
